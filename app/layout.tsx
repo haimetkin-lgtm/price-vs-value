@@ -186,6 +186,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           חיים אטקין, שמאי מקרקעין, אנליסט נדל״ן, מומחה לנדל״ן וחוקר שוק · מייסד ובעלים של <span className="font-medium text-gray-500">בית שמאי</span>, בית הספר לפרקטיקה שמאית
           <br />
           © {new Date().getFullYear()} חיים אטקין · כל הזכויות שמורות
+          <br />
+          <a href="/price-vs-value/terms" className="hover:text-gray-600 underline underline-offset-2">תנאי שימוש</a>
         </footer>
         <Script src="https://www.googletagmanager.com/gtag/js?id=G-1E7CBNZ40M" strategy="afterInteractive" />
         <Script id="ga4-init" strategy="afterInteractive">{`
