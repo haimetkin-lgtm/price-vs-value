@@ -16,10 +16,12 @@ async function accessToken(orderId: string) {
 }
 
 Deno.serve(async (request) => {
-  if (request.method !== "POST") return new Response("Method not allowed", { status: 405 });
+  // Cardcom Low Profile may call the IndicatorUrl with GET (query string) or POST (form body).
+  if (request.method !== "GET" && request.method !== "POST") return new Response("Method not allowed", { status: 405 });
   try {
-    const indicator = new URLSearchParams(await request.text());
-    const code = field(indicator, "LowProfileCode");
+    const query = new URL(request.url).searchParams;
+    const code = field(query, "LowProfileCode")
+      ?? (request.method === "POST" ? field(new URLSearchParams(await request.text()), "LowProfileCode") : undefined);
     if (!code) return new Response("Invalid indicator", { status: 400 });
 
     const verificationQuery = new URLSearchParams({

@@ -31,6 +31,21 @@ jobs:
         env:
           SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
 
+      - name: Test Cardcom indicator accepts GET
+        id: indicator
+        run: |
+          CODE=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 \
+            "$SUPABASE_URL/functions/v1/cardcom-indicator?LowProfileCode=00000000-0000-0000-0000-000000000000")
+          echo "HTTP $CODE"
+          # קוד דמה צריך להידחות ב-400 (אין עסקה כזו); כל תשובה אחרת אומרת שאישור תשלום לא יעבוד
+          if [ "$CODE" = "400" ]; then
+            echo "ok=true" >> $GITHUB_OUTPUT
+          else
+            echo "ok=false" >> $GITHUB_OUTPUT
+          fi
+        env:
+          SUPABASE_URL: ${{ secrets.NEXT_PUBLIC_SUPABASE_URL }}
+
       - name: Check failed payment_orders (last 2h)
         id: db
         run: |
@@ -52,6 +67,10 @@ jobs:
           if [ "${{ steps.cors.outputs.ok }}" = "false" ]; then
             ISSUE="true"
             REASON="CORS שבור - תשלומים לא יכולים להתחיל"
+          fi
+          if [ "${{ steps.indicator.outputs.ok }}" = "false" ]; then
+            ISSUE="true"
+            REASON="$REASON | אישור תשלום מקארדקום לא עובד"
           fi
           if [ "${{ steps.db.outputs.count }}" -gt "2" ] 2>/dev/null; then
             ISSUE="true"
