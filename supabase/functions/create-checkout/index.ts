@@ -81,12 +81,37 @@ Deno.serve(async (request) => {
       IndicatorUrl: `${env("SUPABASE_URL")}/functions/v1/cardcom-indicator`,
       ReturnValue: orderId, CardOwnerEmail: String(report.email), AutoRedirect: "false",
     });
-    const cardcomResponse = await fetch(CARDCOM_CREATE_URL, {
-      method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
-      body: createBody, signal: AbortSignal.timeout(15_000),
-    });
-    if (!cardcomResponse.ok) throw new Error("Cardcom checkout creation failed");
-    const created = new URLSearchParams(await cardcomResponse.text());
+    // חשבונית מס/קבלה שקארדקום מפיקה ושולחת ללקוח. המחיר כולל מע"מ. ב-& ו-; אסור להשתמש בערכים.
+    const clean = (value: unknown) => String(value ?? "").replace(/[&;\r\n]+/g, " ").trim().slice(0, 100);
+    const email = clean(report.email);
+    const hasEmail = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email);
+    const invoiceBody = new URLSearchParams(createBody);
+    for (const [key, value] of Object.entries({
+      DocTypeToCreate: "1",
+      "InvoiceHead.CustName": clean(report.name) || email || "לקוח",
+      "InvoiceHead.SendByEmail": String(hasEmail),
+      "InvoiceHead.Language": "he",
+      ...(hasEmail ? { "InvoiceHead.Email": email } : {}),
+      "InvoiceLines1.Description": createBody.get("ProductName")!,
+      "InvoiceLines1.Price": createBody.get("SumToBill")!,
+      "InvoiceLines1.Quantity": "1",
+      "InvoiceLines1.IsPriceIncludeVAT": "true",
+    })) invoiceBody.set(key, value);
+
+    const send = async (form: URLSearchParams) => {
+      const cardcomResponse = await fetch(CARDCOM_CREATE_URL, {
+        method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" },
+        body: form, signal: AbortSignal.timeout(15_000),
+      });
+      if (!cardcomResponse.ok) throw new Error("Cardcom checkout creation failed");
+      return new URLSearchParams(await cardcomResponse.text());
+    };
+    let created = await send(invoiceBody);
+    if (created.get("ResponseCode") !== "0") {
+      // דחייה בגלל שדות החשבונית לא חוסמת תשלום: ממשיכים בלעדיהם, והחשבונית תופק ידנית
+      console.error("cardcom_invoice_rejected", created.get("ResponseCode"), created.get("Description"));
+      created = await send(createBody);
+    }
     const checkoutUrl = created.get("url") ?? created.get("Url");
     const lowProfileCode = created.get("LowProfileCode") ?? created.get("lowprofilecode");
     if (created.get("ResponseCode") !== "0" || !checkoutUrl || !lowProfileCode) {
